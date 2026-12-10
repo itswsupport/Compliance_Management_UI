@@ -46,6 +46,10 @@ const REQUEST_TYPES = [
 const SUBJECT_MAX = 250;
 const DESC_MAX    = 2000;
 
+// status_code the server answers with when the compliance is already assigned
+// to that plant (IResponseCode.EXISTING_ENTITY) — a skip, not a failure.
+const DUPLICATE_CODE = 1001;
+
 export default function AssignCompliance() {
   const { user } = useAuth();
   const navigate = useNavigate();
@@ -308,13 +312,53 @@ export default function AssignCompliance() {
           if (res.data?.status_code === 200) {
             okCount += 1;
             okMsg = res.data?.message || okMsg;
-          } else failed.push({ code: p.plantCode, msg: res.data?.message });
+          } else {
+            failed.push({
+              code: p.plantCode,
+              msg: res.data?.message,
+              // The server's duplicate check — already assigned, not an error.
+              dup: res.data?.status_code === DUPLICATE_CODE,
+            });
+          }
         } catch (err) {
           // A plant with no Plant HR mapped is refused with a non-2xx, which
           // axios throws. Its body still carries the reason.
-          failed.push({ code: p.plantCode, msg: err?.response?.data?.message });
+          failed.push({
+            code: p.plantCode,
+            msg: err?.response?.data?.message,
+            dup: err?.response?.data?.status_code === DUPLICATE_CODE,
+          });
         }
       }
+
+      // Split the refusals so the alert says what really happened to every
+      // plant, not just the first one: "already assigned" is one line for all
+      // of them, anything else is listed plant by plant with its own reason.
+      const dups   = failed.filter((f) => f.dup);
+      const errors = failed.filter((f) => !f.dup);
+      // Kept small on purpose: with ALL PLANTS the list can run to 20 codes, and
+      // at the alert's default size it filled the screen.
+      const label = (text) =>
+        `<div style="font-size:11px;color:#6b7280;margin:10px 0 4px">${text}</div>`;
+      const chips = (list) =>
+        '<div style="display:flex;flex-wrap:wrap;gap:4px;justify-content:center">'
+        + list.map((f) => '<span style="background:#eef2f7;color:#1f2937;border-radius:4px;'
+          + `padding:1px 6px;font-size:11px;font-weight:600">${f.code}</span>`).join('')
+        + '</div>';
+      // First sentence only — "No Compliance Admin configured for plant 10063".
+      const reason = (msg) =>
+        (titleCase(msg) || 'Please check the plant mapping').split('. ')[0].replace(/\.$/, '');
+      const what = `<div style="font-size:11px;color:#6b7280;margin-top:12px">`
+        + `${form.compActType} / ${form.compActSubType} · ${applicableYear} · ${form.compFrequency}</div>`;
+      const failHtml = '<div style="font-size:12px;line-height:1.5">'
+        + (dups.length ? label(`Already assigned (${dups.length})`) + chips(dups) : '')
+        + (errors.length
+          ? label(`Could not assign (${errors.length})`)
+            + errors.map((f) => '<div style="font-size:11px;text-align:left;margin:2px 0">'
+              + `<b>${f.code}</b> – ${reason(f.msg)}</div>`).join('')
+          : '')
+        + what
+        + '</div>';
 
       if (okCount > 0) {
         // Whatever was created lands in Pending, so the cached card numbers are
@@ -335,15 +379,38 @@ export default function AssignCompliance() {
       } else if (okCount > 0) {
         await Swal.fire({
           title: `Assigned For ${okCount} Of ${targets.length} Plants`,
-          html: `Could not assign for:<br><b>${failed.map((f) => f.code).join(', ')}</b>`
-            + `<br><small>${titleCase(failed[0].msg) || 'Please check the plant mapping.'}</small>`,
+          html: failHtml,
+          customClass: { title: '!text-lg' },
           icon: 'warning',
           confirmButtonColor: '#42ba96',
         });
         navigate('/comp-admin/pending');
-      } else {
+      } else if (targets.length === 1) {
+        // One plant: its own message says it all.
         await Swal.fire({
           title: titleCase(failed[0].msg) || 'Compliance Could Not Be Assigned',
+          icon: 'warning',
+          confirmButtonColor: '#42ba96',
+        });
+      } else if (errors.length === 0) {
+        // Every selected plant already has it — nothing was sent.
+        await Swal.fire({
+          title: targets.length === plants.length
+            ? 'Compliance Already Assigned For All Plants'
+            : `Compliance Already Assigned For All ${targets.length} Selected Plants`,
+          html: '<div style="font-size:12px;line-height:1.5">'
+            + label(`Already assigned (${dups.length})`) + chips(dups)
+            + '<div style="font-size:12px;margin-top:10px">No new request was sent.</div>'
+            + `${what}</div>`,
+          customClass: { title: '!text-lg' },
+          icon: 'warning',
+          confirmButtonColor: '#42ba96',
+        });
+      } else {
+        await Swal.fire({
+          title: 'Compliance Could Not Be Assigned',
+          html: failHtml,
+          customClass: { title: '!text-lg' },
           icon: 'warning',
           confirmButtonColor: '#42ba96',
         });

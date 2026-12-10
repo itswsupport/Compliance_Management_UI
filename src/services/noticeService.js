@@ -24,6 +24,7 @@ export const getNoticeById = (id) =>
  */
 export const saveNotice = (formData) =>
   api.post('notice/save', formData, {
+    ...NO_TIMEOUT,
     headers: { 'Content-Type': 'multipart/form-data' },
   });
 

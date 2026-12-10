@@ -68,6 +68,7 @@ export const getComplianceById = (id) =>
  */
 export const saveCompliance = (formData) =>
   api.post('compliance/save', formData, {
+    ...NO_TIMEOUT,
     headers: { 'Content-Type': 'multipart/form-data' },
   });
 
@@ -122,6 +123,7 @@ export const saveComplianceAction = (formData) => {
   }
   
   return api.post('compliance_action/save', formData, {
+    ...NO_TIMEOUT,
     headers: { 'Content-Type': 'multipart/form-data' },
   });
 };

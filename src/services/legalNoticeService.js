@@ -55,6 +55,7 @@ export const getLegalNoticeActions = (mstId) =>
  */
 export const saveLegalNotice = (formData) =>
   api.post('legal_notice/save', formData, {
+    ...NO_TIMEOUT,
     headers: { 'Content-Type': 'multipart/form-data' },
   });
 
@@ -67,6 +68,7 @@ export const saveLegalNotice = (formData) =>
  */
 export const saveLegalNoticeAction = (formData) =>
   api.post('legal_notice/action/save', formData, {
+    ...NO_TIMEOUT,
     headers: { 'Content-Type': 'multipart/form-data' },
   });
 

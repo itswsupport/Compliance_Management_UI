@@ -12,6 +12,11 @@ import { ACCEPT, FILE_HINT, fileError } from '../../utils/attachments';
 // so the limit is never met as a keystroke that silently does nothing — the same
 // treatment the Add Notice and Compliance View forms give their long fields.
 const DESC_MAX = 2000;
+
+// status_code the server answers with when this legal notice is already raised
+// for that plant (IResponseCode.EXISTING_ENTITY) — a skip, not a failure.
+const DUPLICATE_CODE = 1001;
+
 const EMPTY_FORM = {
   // Ids of the ticked plants (strings).
   plant: [],
@@ -153,13 +158,48 @@ export default function AddLegalNotice({ onSaved, onCancel }) {
           if (res.data?.status_code === 200) {
             okCount += 1;
             okMsg = res.data?.message || okMsg;
-          } else failed.push({ code: p.plantCode, msg: res.data?.message });
+          } else {
+            failed.push({
+              code: p.plantCode,
+              msg: res.data?.message,
+              dup: res.data?.status_code === DUPLICATE_CODE,
+            });
+          }
         } catch (err) {
           // A refusal comes back with a non-2xx, which axios throws. Its body
           // still carries the reason.
-          failed.push({ code: p.plantCode, msg: err?.response?.data?.message });
+          failed.push({
+            code: p.plantCode,
+            msg: err?.response?.data?.message,
+            dup: err?.response?.data?.status_code === DUPLICATE_CODE,
+          });
         }
       }
+
+      // Same compact alert as Assign Compliance: every plant accounted for,
+      // "already added" as one row of codes, anything else one line per plant.
+      const dups   = failed.filter((f) => f.dup);
+      const errors = failed.filter((f) => !f.dup);
+      const label = (text) =>
+        `<div style="font-size:11px;color:#6b7280;margin:10px 0 4px">${text}</div>`;
+      const chips = (list) =>
+        '<div style="display:flex;flex-wrap:wrap;gap:4px;justify-content:center">'
+        + list.map((f) => '<span style="background:#eef2f7;color:#1f2937;border-radius:4px;'
+          + `padding:1px 6px;font-size:11px;font-weight:600">${f.code}</span>`).join('')
+        + '</div>';
+      const reason = (msg) =>
+        (msg || 'Please try again').split('. ')[0].replace(/\.$/, '');
+      const what = '<div style="font-size:11px;color:#6b7280;margin-top:12px">'
+        + `${form.noticeCategory} / ${form.noticeSubCategory}</div>`;
+      const failHtml = '<div style="font-size:12px;line-height:1.5">'
+        + (dups.length ? label(`Already added (${dups.length})`) + chips(dups) : '')
+        + (errors.length
+          ? label(`Could not add (${errors.length})`)
+            + errors.map((f) => '<div style="font-size:11px;text-align:left;margin:2px 0">'
+              + `<b>${f.code}</b> – ${reason(f.msg)}</div>`).join('')
+          : '')
+        + what
+        + '</div>';
 
       if (failed.length === 0) {
         await Swal.fire({
@@ -173,14 +213,37 @@ export default function AddLegalNotice({ onSaved, onCancel }) {
       } else if (okCount > 0) {
         await Swal.fire({
           title: `Added For ${okCount} Of ${targets.length} Plants`,
-          html: `Could not add for:<br><b>${failed.map((f) => f.code).join(', ')}</b>`
-            + `<br><small>${failed[0].msg || 'Please try again.'}</small>`,
+          html: failHtml,
+          customClass: { title: '!text-lg' },
+          icon: 'warning',
+          confirmButtonColor: '#42ba96',
+        });
+      } else if (targets.length === 1) {
+        // One plant: its own message says it all.
+        await Swal.fire({
+          title: failed[0].msg || 'Legal Notice Could Not Be Added',
+          icon: 'warning',
+          confirmButtonColor: '#42ba96',
+        });
+      } else if (errors.length === 0) {
+        // Every ticked plant already has it — nothing was raised.
+        await Swal.fire({
+          title: targets.length === plants.length
+            ? 'Legal Notice Already Added For All Plants'
+            : `Legal Notice Already Added For All ${targets.length} Selected Plants`,
+          html: '<div style="font-size:12px;line-height:1.5">'
+            + label(`Already added (${dups.length})`) + chips(dups)
+            + '<div style="font-size:12px;margin-top:10px">No new legal notice was raised.</div>'
+            + `${what}</div>`,
+          customClass: { title: '!text-lg' },
           icon: 'warning',
           confirmButtonColor: '#42ba96',
         });
       } else {
         await Swal.fire({
-          title: failed[0].msg || 'Legal Notice Could Not Be Added',
+          title: 'Legal Notice Could Not Be Added',
+          html: failHtml,
+          customClass: { title: '!text-lg' },
           icon: 'warning',
           confirmButtonColor: '#42ba96',
         });
