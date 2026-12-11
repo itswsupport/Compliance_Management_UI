@@ -405,6 +405,8 @@ export default function LegalNoticeDashboard() {
         const s = legalStatusInfo(row.status);
         return <StatusBadge status={row.status} labelOverride={s.label} variantOverride={s.variant} />;
       },
+      // Excel / PDF / Print say the same as the badge.
+      exportValue: (row) => legalStatusInfo(row.status).label,
     },
   ];
 

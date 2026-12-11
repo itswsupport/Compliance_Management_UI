@@ -361,6 +361,20 @@ export default function ComplianceView({ showAction = false, embedded = false, o
               </div>
             </div>
 
+            {/* Only when the Comp Admin wrote one - older records have none. */}
+            {comp.compDesc && (
+              <div className="form-group lg:col-span-12">
+                <label className="form-label">Description:</label>
+                <textarea
+                  className="form-input w-full text-xs pt-2 h-auto min-h-[60px] resize-y whitespace-pre-wrap"
+                  value={comp.compDesc}
+                  rows={3}
+                  readOnly
+                  id="comp_description"
+                />
+              </div>
+            )}
+
           </div>
         </div>
       </div>

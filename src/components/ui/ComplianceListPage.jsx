@@ -12,7 +12,7 @@ import { getLegalNoticeList } from '../../services/legalNoticeService';
 import { isApproved } from '../../utils/legalNoticeRows';
 import { useAuth } from '../../context/AuthContext';
 import { getDueDate } from '../../utils/formatters';
-import { LS_KEYS, STATUS } from '../../utils/constants';
+import { LS_KEYS, STATUS, STATUS_LABELS } from '../../utils/constants';
 import { COUNT_STATUS_BY_PATH } from '../../utils/dashboardCounts';
 import { fetchComplianceRows, visibleRows, filterByPeriod, yearsIn, effectiveStatus } from '../../utils/complianceRows';
 import { enteredSection, sectionOf, arrivedFromAnotherScreen } from '../../utils/navSection';
@@ -389,6 +389,36 @@ export default function ComplianceListPage({
     tab === 'rejected' ? 'Rejected By' :
     isAuthorityDash ? 'Action Pending' : 'Pending At'; // pending / overdue
 
+  // One status for both the badge and the export, so they never disagree.
+  const statusOf = (row) => {
+    const myPending = (row.compActionList || [])
+      .filter((a) => Number(a.authEmpCode) === Number(user?.empCode) &&
+        [0, 5, 11, 22].includes(Number(a.status)))
+      .pop();
+    if (myPending) {
+      const lvl = Number(myPending.authLevel);
+      // authLevel 1/4 = doer submit; 2 = Comp Head/Corp HR approval;
+      // 3 = HCM Head final approval.
+      const label =
+        (lvl === 1 || lvl === 4) ? 'Submission Pending' :
+        lvl === 3 ? 'Final Approval Pending' :
+        'Pending';
+      return { status: row.status, label, variant: 'warning' };
+    }
+    // No waiting row for me → show the record's ACTUAL status
+    // (e.g. status 4 → "Re-Submitted", not "Approval Pending").
+    //
+    // effectiveStatus, not row.status: a record the old server marked
+    // approved at the SECOND approval still reads 1 in the column while its
+    // level-3 action is open, and it is now listed as pending — labelling it
+    // "Approved" there would just move the contradiction.
+    const eff = effectiveStatus(row);
+    const s = LIST_STATUS[eff] || STATUS_LABELS[eff];
+    return s
+      ? { status: eff, label: s.label, variant: s.variant }
+      : { status: eff, label: String(eff ?? '-'), variant: undefined };
+  };
+
   const columns = [
     {
       key: 'compSrNo',
@@ -426,33 +456,12 @@ export default function ComplianceListPage({
       key: 'status',
       label: 'Status',
       render: (row) => {
-        const myPending = (row.compActionList || [])
-          .filter((a) => Number(a.authEmpCode) === Number(user?.empCode) &&
-            [0, 5, 11, 22].includes(Number(a.status)))
-          .pop();
-        if (myPending) {
-          const lvl = Number(myPending.authLevel);
-          // authLevel 1/4 = doer submit; 2 = Comp Head/Corp HR approval;
-          // 3 = HCM Head final approval.
-          const label =
-            (lvl === 1 || lvl === 4) ? 'Submission Pending' :
-            lvl === 3 ? 'Final Approval Pending' :
-            'Pending';
-          return <StatusBadge status={row.status} labelOverride={label} variantOverride="warning" />;
-        }
-        // No waiting row for me → show the record's ACTUAL status
-        // (e.g. status 4 → "Re-Submitted", not "Approval Pending").
-        //
-        // effectiveStatus, not row.status: a record the old server marked
-        // approved at the SECOND approval still reads 1 in the column while its
-        // level-3 action is open, and it is now listed as pending — labelling it
-        // "Approved" there would just move the contradiction.
-        const eff = effectiveStatus(row);
-        const s = LIST_STATUS[eff];
-        return s
-          ? <StatusBadge status={eff} labelOverride={s.label} variantOverride={s.variant} />
-          : <StatusBadge status={eff} />;
+        const s = statusOf(row);
+        return <StatusBadge status={s.status} labelOverride={s.label} variantOverride={s.variant} />;
       },
+      // Excel / PDF / Print and the grid's search read this, so they say
+      // exactly what the badge on screen says.
+      exportValue: (row) => statusOf(row).label,
     },
     ...(showDelete
       ? [{

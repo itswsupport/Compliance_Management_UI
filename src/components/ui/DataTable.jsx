@@ -12,7 +12,9 @@ import {
   GridColumnMenuColumnsItem,
   GridFilterListIcon,
   useGridApiContext,
+  useGridApiRef,
   useGridSelector,
+  gridFilteredSortedRowIdsSelector,
   gridSortModelSelector,
   gridVisibleColumnDefinitionsSelector,
   gridDensityFactorSelector,
@@ -221,6 +223,9 @@ export default function DataTable({ columns = [], data = [], reportTitle = 'Repo
   const [filterModel, setFilterModel] = useState({ items: [] });
   const [densityFactor, setDensityFactor] = useState(1);
   const [printStamp, setPrintStamp] = useState('');
+  // Rows frozen at the moment Print is clicked (filtered + sorted like the grid).
+  const [printRows, setPrintRows] = useState([]);
+  const gridApiRef = useGridApiRef();
   const wrapRef = useRef(null);
   const toggleFullscreen = () => setIsFullscreen((f) => !f);
   const toggleFilters = () => setFiltersVisible((v) => !v);
@@ -248,6 +253,9 @@ export default function DataTable({ columns = [], data = [], reportTitle = 'Repo
   }, [isFullscreen]);
 
   function getCellValue(row, col, rowIndex) {
+    // A column that knows its own text (e.g. the compliance Status, which
+    // depends on the logged-in user) wins, so Excel/PDF match the screen.
+    if (typeof col.exportValue === 'function') return col.exportValue(row, rowIndex) ?? '';
     if (col.key === 'compSrNo') return row.compSrNo || '-';
     if (col.key === 'status') {
       const statusMap = {
@@ -365,7 +373,19 @@ export default function DataTable({ columns = [], data = [], reportTitle = 'Repo
     return !ACTION_LABELS.includes(lbl) && c.label;
   });
 
+  // The rows the user is looking at: after the column filters, the search box
+  // and the column sort - in the order the grid shows them. Excel, PDF and
+  // Print all export this, so the report matches the table on screen.
+  function exportRows() {
+    try {
+      const ids = gridFilteredSortedRowIdsSelector(gridApiRef);
+      return ids.map((id) => gridApiRef.current.getRow(id)).filter(Boolean);
+    } catch { /* grid not ready - fall back below */ }
+    return filteredRows;
+  }
+
   function handlePrint() {
+    setPrintRows(exportRows());
     const now = new Date();
     setPrintStamp(`${now.toLocaleDateString()} ${now.toLocaleTimeString()}`);
   }
@@ -378,6 +398,7 @@ export default function DataTable({ columns = [], data = [], reportTitle = 'Repo
 
 
   function handleExcelExport() {
+    const data = exportRows();
     const headers = exportableCols.map((c) => c.label);
     const html = `
       <html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel" xmlns="http://www.w3.org/TR/REC-html40">
@@ -430,6 +451,7 @@ export default function DataTable({ columns = [], data = [], reportTitle = 'Repo
     doc.setFont('Helvetica', 'normal');
     doc.text(`Generated on: ${new Date().toLocaleDateString()} ${new Date().toLocaleTimeString()}`, 14, 22);
 
+    const data = exportRows();
     const headers = exportableCols.map((c) => c.label);
     const body = data.map((row, rowIndex) => exportableCols.map((col) => getCellValue(row, col, rowIndex)));
     autoTable(doc, {
@@ -463,6 +485,7 @@ export default function DataTable({ columns = [], data = [], reportTitle = 'Repo
           }`}
         >
           <DataGrid
+            apiRef={gridApiRef}
             rows={loading ? [] : filteredRows}
             columns={muiColumns}
             loading={loading}
@@ -546,12 +569,12 @@ export default function DataTable({ columns = [], data = [], reportTitle = 'Repo
             </tr>
           </thead>
           <tbody>
-            {data.length === 0 ? (
+            {printRows.length === 0 ? (
               <tr>
                 <td colSpan={exportableCols.length}>No records found</td>
               </tr>
             ) : (
-              data.map((row, rowIndex) => (
+              printRows.map((row, rowIndex) => (
                 <tr key={row.id ?? rowIndex}>
                   {exportableCols.map((col) => (
                     <td key={col.key || col.label}>{getCellValue(row, col, rowIndex)}</td>

@@ -84,8 +84,8 @@ export default function AssignCompliance() {
     startDate: todayDate(),
     endDate: todayDate(),
     attachment: null,
-    // Notice only — a compliance has no description, the same way a notice has
-    // no frequency or due date.
+    // Description for either type: notice_desc for a notice, comp_desc for a
+    // compliance. Optional, 2000 characters.
     noticeDesc: '',
   });
 
@@ -280,6 +280,7 @@ export default function AssignCompliance() {
       fd.append('approvalFlowStatus', form.approvalFlowStatus);
       fd.append('compApplicableYear', applicableYear);
       fd.append('compFrequency', form.compFrequency);
+      fd.append('compDesc', form.noticeDesc.trim());
       if (form.compFrequency === 'AS & WHEN') {
         fd.append('firstDueDate', form.startDate);
         fd.append('lastDueDate', form.endDate);
@@ -763,11 +764,17 @@ export default function AssignCompliance() {
                   same count over the right-hand corner — but sized to end level
                   with the file input's hint line rather than at the h-32 that
                   suited a full-width row. Still drag-resizable past that. */}
-              {isNotice && (
-              <div className="form-group">
+              {/* Shown for a compliance too: optional, 2000 characters, stored
+                  in compliance_master.comp_desc. Two columns wide for a
+                  compliance; a notice keeps its single cell beside ATTACHMENT. */}
+              {/* When it starts a row under ATTACHMENT (no frequency yet, or
+                  AS & WHEN), pull it up over the file-type hint line, which
+                  otherwise leaves an empty band above it. */}
+              <div className={`form-group ${isNotice ? '' : 'md:col-span-2'} ${
+                !isNotice && (!form.compFrequency || isAsWhen) ? 'md:-mt-5' : ''}`}>
                 <div className="flex items-baseline justify-between gap-2">
                   <label className="form-label !mb-0">
-                    NOTICE DESCRIPTION
+                    {isNotice ? 'NOTICE DESCRIPTION' : 'COMPLIANCE DESCRIPTION'}
                     <span className="text-gray-400 font-normal normal-case ml-1">(optional)</span>
                   </label>
                   <span className="text-[10px] text-gray-400 shrink-0 leading-none">
@@ -778,11 +785,10 @@ export default function AssignCompliance() {
                   className="form-input w-full bg-white text-xs h-[72px] pt-2 mt-1 resize-y min-h-[60px]"
                   value={form.noticeDesc}
                   maxLength={DESC_MAX}
-                  placeholder="ENTER NOTICE DESCRIPTION ..."
+                  placeholder={isNotice ? 'ENTER NOTICE DESCRIPTION ...' : 'ENTER COMPLIANCE DESCRIPTION ...'}
                   onChange={(e) => setForm((f) => ({ ...f, noticeDesc: e.target.value.slice(0, DESC_MAX) }))}
                 />
               </div>
-              )}
 
             </div>
           </div>
